@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 8: Mouse-clickable rheostat buttons with on-canvas resistance level HUD.
+// Phase 9: Basic AABB collision detection between cargo objects; stops the game on collision.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -34,6 +34,8 @@ const RHEOSTAT_STEP = 10;
 const gameState = {
   initialized: false,
   running: false,
+  gameOver: false,
+  collidedIds: new Set(),
   lastTime: 0,
   elapsed: 0,
   resistance: 50, // Coil resistance in ohms (10..100)
@@ -149,8 +151,61 @@ function flashButton(btn) {
   window.setTimeout(() => btn.classList.remove("is-active"), 140);
 }
 
+function isOverlapping(a, b) {
+  return (
+    Math.abs(a.x - b.x) * 2 < a.w + b.w &&
+    Math.abs(a.y - b.y) * 2 < a.h + b.h
+  );
+}
+
+function checkCargoCollisions() {
+  const items = gameState.cargo;
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      if (isOverlapping(items[i], items[j])) {
+        gameState.collidedIds.add(items[i].id);
+        gameState.collidedIds.add(items[j].id);
+        gameState.gameOver = true;
+        gameState.running = false;
+        if (statusText) {
+          statusText.textContent = "Collision detected! Game stopped — press R to restart.";
+        }
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function resetGame() {
+  gameState.gameOver = false;
+  gameState.collidedIds.clear();
+  gameState.resistance = 50;
+  gameState.elapsed = 0;
+  createInitialCargo();
+  updateRheostatUI();
+  for (const lane of LANES) {
+    lane.offset = 0;
+  }
+  if (statusText) {
+    statusText.textContent = "Keys: ← / ↓ / A / S decrease Ω (faster) · → / ↑ / D / W increase Ω (slower) · R reset";
+  }
+  if (!gameState.running) {
+    gameState.running = true;
+    gameState.lastTime = performance.now();
+    requestAnimationFrame(gameLoop);
+  }
+}
+
 function handleKeyDown(event) {
   const key = event.key;
+
+  if (key === "r" || key === "R") {
+    resetGame();
+    return;
+  }
+
+  if (gameState.gameOver) return;
 
   if (key === "ArrowRight" || key === "ArrowUp" || key === "d" || key === "D" || key === "w" || key === "W") {
     if (key.startsWith("Arrow")) event.preventDefault();
@@ -160,9 +215,6 @@ function handleKeyDown(event) {
     if (key.startsWith("Arrow")) event.preventDefault();
     changeResistance(-RHEOSTAT_STEP);
     flashButton(decreaseResistanceBtn);
-  } else if (key === "r" || key === "R") {
-    gameState.resistance = 50;
-    updateRheostatUI();
   }
 }
 
@@ -226,6 +278,11 @@ function update(dt) {
     } else if (item.direction < 0 && item.x < minX) {
       item.x = maxX;
     }
+  }
+
+  // Stop game if any two cargo objects collide
+  if (checkCargoCollisions()) {
+    return;
   }
 
   // Update falling snow
@@ -591,6 +648,15 @@ function drawCargoItem(item) {
   ctx.moveTo(item.x, y + 3);
   ctx.lineTo(item.x, y + item.h - 8);
   ctx.stroke();
+
+  // Highlight colliding cargo
+  if (gameState.collidedIds.has(item.id)) {
+    ctx.strokeStyle = "#ff5c66";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(x - 2, y - 2, item.w + 4, item.h + 4, 8);
+    ctx.stroke();
+  }
 }
 
 function drawSnowflakes() {
@@ -660,6 +726,38 @@ function drawHud() {
   ctx.restore();
 }
 
+function drawCollisionOverlay() {
+  if (!gameState.gameOver) return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(6, 18, 28, 0.62)";
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+  const boxW = 420;
+  const boxH = 140;
+  const bx = (LOGICAL_WIDTH - boxW) / 2;
+  const by = (LOGICAL_HEIGHT - boxH) / 2;
+
+  ctx.fillStyle = "rgba(12, 34, 50, 0.94)";
+  ctx.strokeStyle = "#ff5c66";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, boxW, boxH, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ff7c84";
+  ctx.font = "700 28px 'Segoe UI', system-ui, sans-serif";
+  ctx.fillText("COLLISION DETECTED", LOGICAL_WIDTH / 2, by + 56);
+
+  ctx.fillStyle = "#e6f6ff";
+  ctx.font = "500 15px 'Segoe UI', system-ui, sans-serif";
+  ctx.fillText("Game stopped · Press R to restart", LOGICAL_WIDTH / 2, by + 94);
+
+  ctx.restore();
+}
+
 function render() {
   drawSky();
   drawFjordMountains();
@@ -696,6 +794,7 @@ function render() {
 
   drawSnowflakes();
   drawHud();
+  drawCollisionOverlay();
 }
 
 function gameLoop(now) {
