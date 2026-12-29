@@ -133,9 +133,19 @@ body {
 }
 
 .readout-value {
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   font-weight: 700;
   color: var(--ice-light);
+}
+
+.readout-sep {
+  margin: 0 8px;
+  color: var(--border);
+  font-weight: 400;
+}
+
+.speed-accent {
+  color: var(--accent);
 }
 
 .resistance-track {

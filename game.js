@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 5: Simple rheostat control with increase/decrease buttons to change coil resistance.
+// Phase 6: Rheostat control smoothly drives conveyor belt and cargo speeds.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -15,8 +15,8 @@ const PLAY_AREA = {
 
 // Two horizontal conveyor lanes inside the playing area
 const LANES = [
-  { id: 1, label: "LANE 1", x: PLAY_AREA.x + 28, y: 244, w: PLAY_AREA.w - 56, h: 78, direction: 1, speed: 46 },
-  { id: 2, label: "LANE 2", x: PLAY_AREA.x + 28, y: 374, w: PLAY_AREA.w - 56, h: 78, direction: -1, speed: 46 },
+  { id: 1, label: "LANE 1", x: PLAY_AREA.x + 28, y: 244, w: PLAY_AREA.w - 56, h: 78, direction: 1, speed: 46, offset: 0 },
+  { id: 2, label: "LANE 2", x: PLAY_AREA.x + 28, y: 374, w: PLAY_AREA.w - 56, h: 78, direction: -1, speed: 46, offset: 0 },
 ];
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -24,6 +24,7 @@ const statusText = document.getElementById("statusText");
 const decreaseResistanceBtn = document.getElementById("decreaseResistanceBtn");
 const increaseResistanceBtn = document.getElementById("increaseResistanceBtn");
 const resistanceValueEl = document.getElementById("resistanceValue");
+const speedValueEl = document.getElementById("speedValue");
 const resistanceFillEl = document.getElementById("resistanceFill");
 
 const RHEOSTAT_MIN = 10;
@@ -120,6 +121,10 @@ function updateRheostatUI() {
   if (resistanceValueEl) {
     resistanceValueEl.textContent = String(gameState.resistance);
   }
+  if (speedValueEl) {
+    const activeSpeed = Math.round(LANES[0].speed * gameState.speedFactor);
+    speedValueEl.textContent = String(activeSpeed);
+  }
   if (resistanceFillEl) {
     resistanceFillEl.style.width = `${Math.max(4, ratio * 100)}%`;
   }
@@ -157,7 +162,7 @@ function initGame() {
   gameState.lastTime = performance.now();
 
   if (statusText) {
-    statusText.textContent = "Phase 5 ready — adjust coil resistance with the Decrease / Increase buttons.";
+    statusText.textContent = "Phase 6 ready — rheostat resistance controls conveyor belt and cargo speed.";
   }
 
   requestAnimationFrame(gameLoop);
@@ -174,6 +179,11 @@ function update(dt) {
     if (floe.x > maxX) {
       floe.x = minX;
     }
+  }
+
+  // Accumulate conveyor belt tread offset smoothly from current speedFactor
+  for (const lane of LANES) {
+    lane.offset = (lane.offset + lane.speed * gameState.speedFactor * lane.direction * dt) % 44;
   }
 
   // Move cargo objects along their conveyor lanes scaled by rheostat speedFactor
@@ -445,7 +455,7 @@ function drawConveyorLane(lane) {
   ctx.clip();
 
   const spacing = 44;
-  const travel = (gameState.elapsed * speed * gameState.speedFactor * direction) % spacing;
+  const travel = lane.offset;
   ctx.strokeStyle = "rgba(130, 212, 245, 0.24)";
   ctx.lineWidth = 3;
   for (let gx = x - spacing; gx < x + w + spacing; gx += spacing) {

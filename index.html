@@ -10,7 +10,7 @@
   <main class="game-shell">
     <header class="game-header">
       <h1>Glacier &mdash; Floe Rheostat</h1>
-      <span class="phase-badge">Phase 5</span>
+      <span class="phase-badge">Phase 6</span>
     </header>
 
     <div class="canvas-frame">
@@ -21,8 +21,12 @@
       <button id="decreaseResistanceBtn" class="control-btn" type="button" aria-label="Decrease coil resistance">&minus; Decrease</button>
 
       <div class="rheostat-readout">
-        <div class="readout-label">Coil Resistance</div>
-        <div class="readout-value"><span id="resistanceValue">50</span> &Omega;</div>
+        <div class="readout-label">Coil Resistance &middot; Conveyor Speed</div>
+        <div class="readout-value">
+          <span id="resistanceValue">50</span> &Omega;
+          <span class="readout-sep">|</span>
+          <span id="speedValue" class="speed-accent">50</span> px/s
+        </div>
         <div class="resistance-track" aria-hidden="true">
           <div id="resistanceFill" class="resistance-fill"></div>
         </div>
