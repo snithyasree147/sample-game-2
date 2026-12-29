@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 2: Frozen fjord background with snow, ice mountains, frozen water, and clear playing area.
+// Phase 3: Two clear horizontal conveyor lanes ready for cargo movement.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -13,6 +13,11 @@ const PLAY_AREA = {
   radius: 16,
 };
 
+// Two horizontal conveyor lanes inside the playing area
+const LANES = [
+  { id: 1, label: "LANE 1", x: PLAY_AREA.x + 28, y: 244, w: PLAY_AREA.w - 56, h: 78, direction: 1, speed: 46 },
+  { id: 2, label: "LANE 2", x: PLAY_AREA.x + 28, y: 374, w: PLAY_AREA.w - 56, h: 78, direction: -1, speed: 46 },
+];
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const statusText = document.getElementById("statusText");
@@ -35,12 +40,11 @@ function setupCanvas() {
 }
 
 function createInitialFloes() {
+  // Subtle ambient ice floes kept clear of the conveyor lanes
   const specs = [
-    { x: 220, y: 270, w: 116, h: 42, speed: 12, phase: 0.2 },
-    { x: 510, y: 340, w: 148, h: 52, speed: 9, phase: 1.4 },
-    { x: 740, y: 280, w: 108, h: 38, speed: 14, phase: 2.7 },
-    { x: 340, y: 430, w: 132, h: 44, speed: 10, phase: 3.9 },
-    { x: 670, y: 425, w: 122, h: 42, speed: 13, phase: 5.1 },
+    { x: 260, y: 218, w: 72, h: 20, speed: 8, phase: 0.2 },
+    { x: 640, y: 348, w: 96, h: 24, speed: 7, phase: 1.8 },
+    { x: 350, y: 478, w: 82, h: 20, speed: 9, phase: 3.4 },
   ];
 
   gameState.floes = specs.map((floe) => ({ ...floe }));
@@ -68,7 +72,7 @@ function initGame() {
   gameState.lastTime = performance.now();
 
   if (statusText) {
-    statusText.textContent = "Phase 2 ready — frozen fjord background and playing area loaded.";
+    statusText.textContent = "Phase 3 ready — two horizontal conveyor lanes clear for cargo.";
   }
 
   requestAnimationFrame(gameLoop);
@@ -299,6 +303,77 @@ function drawSnowBanks() {
   ctx.fill();
 }
 
+function drawConveyorLane(lane) {
+  const { x, y, w, h, direction, speed, label } = lane;
+  const r = 10;
+
+  ctx.save();
+
+  // Soft shadow beneath lane
+  ctx.fillStyle = "rgba(3, 14, 24, 0.42)";
+  ctx.beginPath();
+  ctx.roundRect(x, y + 6, w, h, r);
+  ctx.fill();
+
+  // Outer frame / metallic rails
+  ctx.fillStyle = "#4f7c96";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+
+  // Top and bottom icy rail highlights
+  ctx.fillStyle = "#9ad0e8";
+  ctx.fillRect(x + 10, y + 2, w - 20, 4);
+  ctx.fillStyle = "#2d536b";
+  ctx.fillRect(x + 10, y + h - 6, w - 20, 4);
+
+  // Inner clear conveyor belt surface
+  const beltY = y + 8;
+  const beltH = h - 16;
+  ctx.fillStyle = "#17374c";
+  ctx.beginPath();
+  ctx.roundRect(x + 8, beltY, w - 16, beltH, 6);
+  ctx.fill();
+
+  // Clip animated tread marks to the belt surface
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x + 8, beltY, w - 16, beltH, 6);
+  ctx.clip();
+
+  const spacing = 44;
+  const travel = (gameState.elapsed * speed * direction) % spacing;
+  ctx.strokeStyle = "rgba(130, 212, 245, 0.24)";
+  ctx.lineWidth = 3;
+  for (let gx = x - spacing; gx < x + w + spacing; gx += spacing) {
+    const px = gx + travel;
+    const midY = beltY + beltH / 2;
+    const tipOffset = direction * 10;
+    ctx.beginPath();
+    ctx.moveTo(px - tipOffset, beltY + 12);
+    ctx.lineTo(px + tipOffset, midY);
+    ctx.lineTo(px - tipOffset, beltY + beltH - 12);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Left and right end rollers
+  const rollerW = 10;
+  ctx.fillStyle = "#b8e2f5";
+  ctx.beginPath();
+  ctx.roundRect(x + 4, beltY + 2, rollerW, beltH - 4, 5);
+  ctx.roundRect(x + w - rollerW - 4, beltY + 2, rollerW, beltH - 4, 5);
+  ctx.fill();
+
+  // Clean subtle lane label above the left edge
+  ctx.fillStyle = "rgba(220, 244, 255, 0.8)";
+  ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+  ctx.letterSpacing = "0.08em";
+  ctx.fillText(label, x + 12, y - 8);
+
+  ctx.restore();
+}
+
 function drawPlayingAreaFrame() {
   const { x, y, w, h, radius } = PLAY_AREA;
   ctx.save();
@@ -372,6 +447,11 @@ function render() {
   ctx.restore();
 
   drawPlayingAreaFrame();
+
+  for (const lane of LANES) {
+    drawConveyorLane(lane);
+  }
+
   drawSnowflakes();
 }
 
