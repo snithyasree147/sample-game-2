@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 7: Keyboard controls (Arrow keys / WASD / R) adjust rheostat resistance and conveyor speed.
+// Phase 8: Mouse-clickable rheostat buttons with on-canvas resistance level HUD.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -604,6 +604,62 @@ function drawSnowflakes() {
   ctx.restore();
 }
 
+function drawHud() {
+  const x = PLAY_AREA.x + 12;
+  const y = 18;
+  const w = 236;
+  const h = 58;
+  const ratio = gameState.rheostat;
+  const activeSpeed = Math.round(LANES[0].speed * gameState.speedFactor);
+
+  ctx.save();
+
+  // Frosted HUD card
+  ctx.fillStyle = "rgba(8, 28, 42, 0.78)";
+  ctx.strokeStyle = "rgba(168, 216, 240, 0.4)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Label
+  ctx.fillStyle = "rgba(158, 192, 212, 0.9)";
+  ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+  ctx.fillText("RESISTANCE", x + 14, y + 18);
+
+  // Value readout
+  ctx.fillStyle = "#e6f6ff";
+  ctx.font = "700 18px 'Segoe UI', system-ui, sans-serif";
+  ctx.fillText(`${gameState.resistance} \u03A9`, x + 14, y + 40);
+
+  // Speed readout aligned right
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#52d1ff";
+  ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+  ctx.fillText(`${activeSpeed} px/s`, x + w - 14, y + 38);
+
+  // Mini resistance bar along bottom of HUD card
+  const barX = x + 14;
+  const barY = y + h - 10;
+  const barW = w - 28;
+  const barH = 4;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 2);
+  ctx.fill();
+
+  const fillGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+  fillGrad.addColorStop(0, "#52d1ff");
+  fillGrad.addColorStop(1, "#f5b95f");
+  ctx.fillStyle = fillGrad;
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, Math.max(6, barW * ratio), barH, 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function render() {
   drawSky();
   drawFjordMountains();
@@ -639,6 +695,7 @@ function render() {
   }
 
   drawSnowflakes();
+  drawHud();
 }
 
 function gameLoop(now) {
