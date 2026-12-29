@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 11: Level 1 conveyor challenge with clear instructions for resistance and speed control.
+// Phase 12: Floating +10 point popups for every safe cargo pass; completes Level 1 at target.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -52,6 +52,7 @@ const gameState = {
   floes: [],
   snowflakes: [],
   cargo: [],
+  popups: [],
 };
 
 function setupCanvas() {
@@ -196,6 +197,7 @@ function resetGame() {
   gameState.deliveries = 0;
   gameState.level = 1;
   gameState.timeRemaining = INITIAL_TIME;
+  gameState.popups = [];
   createInitialCargo();
   updateRheostatUI();
   for (const lane of LANES) {
@@ -258,6 +260,16 @@ function initGame() {
   requestAnimationFrame(gameLoop);
 }
 
+function spawnScorePopup(x, y, text = "+10") {
+  gameState.popups.push({
+    x,
+    y,
+    text,
+    life: 0.9,
+    maxLife: 0.9,
+  });
+}
+
 function update(dt) {
   gameState.elapsed += dt;
 
@@ -303,10 +315,22 @@ function update(dt) {
       item.x = minX;
       gameState.score += 10;
       gameState.deliveries += 1;
+      spawnScorePopup(lane.x + lane.w - 30, lane.y + 8, "+10");
     } else if (item.direction < 0 && item.x < minX) {
       item.x = maxX;
       gameState.score += 10;
       gameState.deliveries += 1;
+      spawnScorePopup(lane.x + 30, lane.y + 8, "+10");
+    }
+  }
+
+  // Update floating score popups
+  for (let i = gameState.popups.length - 1; i >= 0; i--) {
+    const p = gameState.popups[i];
+    p.y -= 28 * dt;
+    p.life -= dt;
+    if (p.life <= 0) {
+      gameState.popups.splice(i, 1);
     }
   }
 
@@ -700,6 +724,18 @@ function drawCargoItem(item) {
   }
 }
 
+function drawScorePopups() {
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.font = "700 18px 'Segoe UI', system-ui, sans-serif";
+  for (const p of gameState.popups) {
+    const alpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = `rgba(158, 232, 166, ${alpha})`;
+    ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.restore();
+}
+
 function drawSnowflakes() {
   ctx.save();
   for (const flake of gameState.snowflakes) {
@@ -862,6 +898,7 @@ function render() {
     ctx.restore();
   }
 
+  drawScorePopups();
   drawSnowflakes();
   drawHud();
   drawLevelBanner();
