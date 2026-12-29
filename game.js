@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 3: Two clear horizontal conveyor lanes ready for cargo movement.
+// Phase 4: Simple cargo objects with basic position and movement properties along conveyor lanes.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -30,6 +30,7 @@ const gameState = {
   rheostat: 0.5, // Normalized placeholder control value (0..1)
   floes: [],
   snowflakes: [],
+  cargo: [],
 };
 
 function setupCanvas() {
@@ -63,16 +64,54 @@ function createSnowflakes() {
   }));
 }
 
+function createCargoItem(id, lane, offsetX, kind = "crate") {
+  const palette = {
+    crate: { body: "#e8a556", trim: "#f8d49a", edge: "#b5742c" },
+    ice: { body: "#7fd4f5", trim: "#d4f2ff", edge: "#3f95b8" },
+    core: { body: "#f06d73", trim: "#ffc2c5", edge: "#b54248" },
+  };
+  const colors = palette[kind] || palette.crate;
+  const w = 48;
+  const h = 38;
+
+  return {
+    id,
+    laneId: lane.id,
+    kind,
+    x: lane.x + offsetX,
+    y: lane.y + lane.h / 2,
+    w,
+    h,
+    direction: lane.direction,
+    speed: lane.speed,
+    vx: lane.speed * lane.direction,
+    colors,
+  };
+}
+
+function createInitialCargo() {
+  const [lane1, lane2] = LANES;
+  gameState.cargo = [
+    createCargoItem(1, lane1, 120, "crate"),
+    createCargoItem(2, lane1, 340, "ice"),
+    createCargoItem(3, lane1, 560, "core"),
+    createCargoItem(4, lane2, 160, "ice"),
+    createCargoItem(5, lane2, 390, "crate"),
+    createCargoItem(6, lane2, 600, "core"),
+  ];
+}
+
 function initGame() {
   setupCanvas();
   createInitialFloes();
   createSnowflakes();
+  createInitialCargo();
   gameState.initialized = true;
   gameState.running = true;
   gameState.lastTime = performance.now();
 
   if (statusText) {
-    statusText.textContent = "Phase 3 ready — two horizontal conveyor lanes clear for cargo.";
+    statusText.textContent = "Phase 4 ready — cargo objects moving along both conveyor lanes.";
   }
 
   requestAnimationFrame(gameLoop);
@@ -88,6 +127,24 @@ function update(dt) {
     const minX = PLAY_AREA.x - floe.w / 2;
     if (floe.x > maxX) {
       floe.x = minX;
+    }
+  }
+
+  // Move cargo objects along their conveyor lanes
+  for (const item of gameState.cargo) {
+    const lane = LANES.find((l) => l.id === item.laneId);
+    if (!lane) continue;
+
+    item.vx = item.speed * item.direction;
+    item.x += item.vx * dt;
+    item.y = lane.y + lane.h / 2;
+
+    const minX = lane.x - item.w / 2;
+    const maxX = lane.x + lane.w + item.w / 2;
+    if (item.direction > 0 && item.x > maxX) {
+      item.x = minX;
+    } else if (item.direction < 0 && item.x < minX) {
+      item.x = maxX;
     }
   }
 
@@ -419,6 +476,43 @@ function drawFloe(floe) {
   ctx.fill();
 }
 
+function drawCargoItem(item) {
+  const x = item.x - item.w / 2;
+  const y = item.y - item.h / 2;
+
+  // Contact shadow on belt
+  ctx.fillStyle = "rgba(3, 14, 24, 0.45)";
+  ctx.beginPath();
+  ctx.roundRect(x + 2, y + 5, item.w, item.h, 6);
+  ctx.fill();
+
+  // Lower edge / depth
+  ctx.fillStyle = item.colors.edge;
+  ctx.beginPath();
+  ctx.roundRect(x, y + 3, item.w, item.h - 2, 6);
+  ctx.fill();
+
+  // Main cargo body
+  ctx.fillStyle = item.colors.body;
+  ctx.beginPath();
+  ctx.roundRect(x, y, item.w, item.h - 5, 6);
+  ctx.fill();
+
+  // Top highlight band
+  ctx.fillStyle = item.colors.trim;
+  ctx.beginPath();
+  ctx.roundRect(x + 6, y + 5, item.w - 12, 8, 3);
+  ctx.fill();
+
+  // Center strap / crate detail
+  ctx.strokeStyle = "rgba(20, 40, 56, 0.3)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(item.x, y + 3);
+  ctx.lineTo(item.x, y + item.h - 8);
+  ctx.stroke();
+}
+
 function drawSnowflakes() {
   ctx.save();
   for (const flake of gameState.snowflakes) {
@@ -450,6 +544,18 @@ function render() {
 
   for (const lane of LANES) {
     drawConveyorLane(lane);
+
+    // Clip cargo cleanly to this lane's belt opening
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(lane.x + 8, lane.y + 4, lane.w - 16, lane.h - 8, 6);
+    ctx.clip();
+    for (const item of gameState.cargo) {
+      if (item.laneId === lane.id) {
+        drawCargoItem(item);
+      }
+    }
+    ctx.restore();
   }
 
   drawSnowflakes();
