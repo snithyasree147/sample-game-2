@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 9: Basic AABB collision detection between cargo objects; stops the game on collision.
+// Phase 10: Complete HUD showing score, countdown timer, resistance level, conveyor speed, and current level.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -30,14 +30,19 @@ const resistanceFillEl = document.getElementById("resistanceFill");
 const RHEOSTAT_MIN = 10;
 const RHEOSTAT_MAX = 100;
 const RHEOSTAT_STEP = 10;
+const INITIAL_TIME = 60; // seconds
 
 const gameState = {
   initialized: false,
   running: false,
   gameOver: false,
+  timeUp: false,
   collidedIds: new Set(),
   lastTime: 0,
   elapsed: 0,
+  score: 0,
+  level: 1,
+  timeRemaining: INITIAL_TIME,
   resistance: 50, // Coil resistance in ohms (10..100)
   rheostat: 0.5, // Normalized resistance (0..1)
   speedFactor: 1, // Conveyor & cargo speed multiplier derived from resistance
@@ -179,9 +184,13 @@ function checkCargoCollisions() {
 
 function resetGame() {
   gameState.gameOver = false;
+  gameState.timeUp = false;
   gameState.collidedIds.clear();
   gameState.resistance = 50;
   gameState.elapsed = 0;
+  gameState.score = 0;
+  gameState.level = 1;
+  gameState.timeRemaining = INITIAL_TIME;
   createInitialCargo();
   updateRheostatUI();
   for (const lane of LANES) {
@@ -247,6 +256,18 @@ function initGame() {
 function update(dt) {
   gameState.elapsed += dt;
 
+  // Countdown timer
+  gameState.timeRemaining = Math.max(0, gameState.timeRemaining - dt);
+  if (gameState.timeRemaining <= 0) {
+    gameState.timeUp = true;
+    gameState.gameOver = true;
+    gameState.running = false;
+    if (statusText) {
+      statusText.textContent = "Time's up! Press R to play again.";
+    }
+    return;
+  }
+
   // Drift floes gently within the playing area horizontally
   for (const floe of gameState.floes) {
     floe.x += floe.speed * dt;
@@ -275,8 +296,10 @@ function update(dt) {
     const maxX = lane.x + lane.w + item.w / 2;
     if (item.direction > 0 && item.x > maxX) {
       item.x = minX;
+      gameState.score += 10;
     } else if (item.direction < 0 && item.x < minX) {
       item.x = maxX;
+      gameState.score += 10;
     }
   }
 
@@ -670,59 +693,51 @@ function drawSnowflakes() {
   ctx.restore();
 }
 
-function drawHud() {
-  const x = PLAY_AREA.x + 12;
-  const y = 18;
-  const w = 236;
-  const h = 58;
-  const ratio = gameState.rheostat;
-  const activeSpeed = Math.round(LANES[0].speed * gameState.speedFactor);
-
-  ctx.save();
-
-  // Frosted HUD card
-  ctx.fillStyle = "rgba(8, 28, 42, 0.78)";
-  ctx.strokeStyle = "rgba(168, 216, 240, 0.4)";
+function drawHudCard(x, y, w, h, label, value, valueColor = "#e6f6ff") {
+  ctx.fillStyle = "rgba(8, 28, 42, 0.8)";
+  ctx.strokeStyle = "rgba(168, 216, 240, 0.38)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 10);
   ctx.fill();
   ctx.stroke();
 
-  // Label
+  ctx.textAlign = "center";
   ctx.fillStyle = "rgba(158, 192, 212, 0.9)";
   ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("RESISTANCE", x + 14, y + 18);
+  ctx.fillText(label, x + w / 2, y + 18);
 
-  // Value readout
-  ctx.fillStyle = "#e6f6ff";
+  ctx.fillStyle = valueColor;
   ctx.font = "700 18px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText(`${gameState.resistance} \u03A9`, x + 14, y + 40);
+  ctx.fillText(value, x + w / 2, y + 41);
+}
 
-  // Speed readout aligned right
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#52d1ff";
-  ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText(`${activeSpeed} px/s`, x + w - 14, y + 38);
+function drawHud() {
+  const y = 16;
+  const h = 54;
+  const gap = 12;
+  const activeSpeed = Math.round(LANES[0].speed * gameState.speedFactor);
+  const secs = Math.ceil(gameState.timeRemaining);
+  const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+  const ss = String(secs % 60).padStart(2, "0");
+  const timerColor = secs <= 10 ? "#ff8c7a" : "#e6f6ff";
 
-  // Mini resistance bar along bottom of HUD card
-  const barX = x + 14;
-  const barY = y + h - 10;
-  const barW = w - 28;
-  const barH = 4;
-  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
-  ctx.beginPath();
-  ctx.roundRect(barX, barY, barW, barH, 2);
-  ctx.fill();
+  const cards = [
+    { label: "SCORE", value: String(gameState.score), color: "#f8d49a", w: 120 },
+    { label: "TIMER", value: `${mm}:${ss}`, color: timerColor, w: 120 },
+    { label: "RESISTANCE", value: `${gameState.resistance} \u03A9`, color: "#e6f6ff", w: 140 },
+    { label: "SPEED", value: `${activeSpeed} px/s`, color: "#52d1ff", w: 140 },
+    { label: "LEVEL", value: String(gameState.level), color: "#9ee8a6", w: 110 },
+  ];
 
-  const fillGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-  fillGrad.addColorStop(0, "#52d1ff");
-  fillGrad.addColorStop(1, "#f5b95f");
-  ctx.fillStyle = fillGrad;
-  ctx.beginPath();
-  ctx.roundRect(barX, barY, Math.max(6, barW * ratio), barH, 2);
-  ctx.fill();
+  const totalW = cards.reduce((sum, c) => sum + c.w, 0) + gap * (cards.length - 1);
+  let x = (LOGICAL_WIDTH - totalW) / 2;
 
+  ctx.save();
+  for (const card of cards) {
+    drawHudCard(x, y, card.w, h, card.label, card.value, card.color);
+    x += card.w + gap;
+  }
   ctx.restore();
 }
 
@@ -747,13 +762,13 @@ function drawCollisionOverlay() {
   ctx.stroke();
 
   ctx.textAlign = "center";
-  ctx.fillStyle = "#ff7c84";
+  ctx.fillStyle = gameState.timeUp ? "#f8d49a" : "#ff7c84";
   ctx.font = "700 28px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("COLLISION DETECTED", LOGICAL_WIDTH / 2, by + 56);
+  ctx.fillText(gameState.timeUp ? "TIME'S UP" : "COLLISION DETECTED", LOGICAL_WIDTH / 2, by + 56);
 
   ctx.fillStyle = "#e6f6ff";
   ctx.font = "500 15px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("Game stopped · Press R to restart", LOGICAL_WIDTH / 2, by + 94);
+  ctx.fillText(`Score: ${gameState.score} · Press R to restart`, LOGICAL_WIDTH / 2, by + 94);
 
   ctx.restore();
 }
