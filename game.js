@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 10: Complete HUD showing score, countdown timer, resistance level, conveyor speed, and current level.
+// Phase 11: Level 1 conveyor challenge with clear instructions for resistance and speed control.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -31,16 +31,19 @@ const RHEOSTAT_MIN = 10;
 const RHEOSTAT_MAX = 100;
 const RHEOSTAT_STEP = 10;
 const INITIAL_TIME = 60; // seconds
+const LEVEL_1_GOAL = 5; // deliveries needed to complete Level 1
 
 const gameState = {
   initialized: false,
   running: false,
   gameOver: false,
   timeUp: false,
+  levelComplete: false,
   collidedIds: new Set(),
   lastTime: 0,
   elapsed: 0,
   score: 0,
+  deliveries: 0,
   level: 1,
   timeRemaining: INITIAL_TIME,
   resistance: 50, // Coil resistance in ohms (10..100)
@@ -185,10 +188,12 @@ function checkCargoCollisions() {
 function resetGame() {
   gameState.gameOver = false;
   gameState.timeUp = false;
+  gameState.levelComplete = false;
   gameState.collidedIds.clear();
   gameState.resistance = 50;
   gameState.elapsed = 0;
   gameState.score = 0;
+  gameState.deliveries = 0;
   gameState.level = 1;
   gameState.timeRemaining = INITIAL_TIME;
   createInitialCargo();
@@ -297,10 +302,23 @@ function update(dt) {
     if (item.direction > 0 && item.x > maxX) {
       item.x = minX;
       gameState.score += 10;
+      gameState.deliveries += 1;
     } else if (item.direction < 0 && item.x < minX) {
       item.x = maxX;
       gameState.score += 10;
+      gameState.deliveries += 1;
     }
+  }
+
+  // Check Level 1 completion goal
+  if (gameState.deliveries >= LEVEL_1_GOAL) {
+    gameState.levelComplete = true;
+    gameState.gameOver = true;
+    gameState.running = false;
+    if (statusText) {
+      statusText.textContent = "Level 1 complete! Press R to replay.";
+    }
+    return;
   }
 
   // Stop game if any two cargo objects collide
@@ -741,6 +759,32 @@ function drawHud() {
   ctx.restore();
 }
 
+function drawLevelBanner() {
+  const w = 360;
+  const h = 30;
+  const x = (LOGICAL_WIDTH - w) / 2;
+  const y = 84;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 28, 42, 0.72)";
+  ctx.strokeStyle = "rgba(158, 232, 166, 0.45)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 999);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#e6f6ff";
+  ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+  ctx.fillText(
+    `LEVEL 1 GOAL  ·  DELIVERIES: ${gameState.deliveries} / ${LEVEL_1_GOAL}`,
+    LOGICAL_WIDTH / 2,
+    y + 19
+  );
+  ctx.restore();
+}
+
 function drawCollisionOverlay() {
   if (!gameState.gameOver) return;
 
@@ -753,8 +797,19 @@ function drawCollisionOverlay() {
   const bx = (LOGICAL_WIDTH - boxW) / 2;
   const by = (LOGICAL_HEIGHT - boxH) / 2;
 
+  const accentColor = gameState.levelComplete
+    ? "#9ee8a6"
+    : gameState.timeUp
+      ? "#f8d49a"
+      : "#ff5c66";
+  const titleText = gameState.levelComplete
+    ? "LEVEL 1 COMPLETE!"
+    : gameState.timeUp
+      ? "TIME'S UP"
+      : "COLLISION DETECTED";
+
   ctx.fillStyle = "rgba(12, 34, 50, 0.94)";
-  ctx.strokeStyle = "#ff5c66";
+  ctx.strokeStyle = accentColor;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.roundRect(bx, by, boxW, boxH, 14);
@@ -762,9 +817,9 @@ function drawCollisionOverlay() {
   ctx.stroke();
 
   ctx.textAlign = "center";
-  ctx.fillStyle = gameState.timeUp ? "#f8d49a" : "#ff7c84";
+  ctx.fillStyle = accentColor;
   ctx.font = "700 28px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText(gameState.timeUp ? "TIME'S UP" : "COLLISION DETECTED", LOGICAL_WIDTH / 2, by + 56);
+  ctx.fillText(titleText, LOGICAL_WIDTH / 2, by + 56);
 
   ctx.fillStyle = "#e6f6ff";
   ctx.font = "500 15px 'Segoe UI', system-ui, sans-serif";
@@ -809,6 +864,7 @@ function render() {
 
   drawSnowflakes();
   drawHud();
+  drawLevelBanner();
   drawCollisionOverlay();
 }
 
