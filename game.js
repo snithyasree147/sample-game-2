@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 4: Simple cargo objects with basic position and movement properties along conveyor lanes.
+// Phase 5: Simple rheostat control with increase/decrease buttons to change coil resistance.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -21,13 +21,23 @@ const LANES = [
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const statusText = document.getElementById("statusText");
+const decreaseResistanceBtn = document.getElementById("decreaseResistanceBtn");
+const increaseResistanceBtn = document.getElementById("increaseResistanceBtn");
+const resistanceValueEl = document.getElementById("resistanceValue");
+const resistanceFillEl = document.getElementById("resistanceFill");
+
+const RHEOSTAT_MIN = 10;
+const RHEOSTAT_MAX = 100;
+const RHEOSTAT_STEP = 10;
 
 const gameState = {
   initialized: false,
   running: false,
   lastTime: 0,
   elapsed: 0,
-  rheostat: 0.5, // Normalized placeholder control value (0..1)
+  resistance: 50, // Coil resistance in ohms (10..100)
+  rheostat: 0.5, // Normalized resistance (0..1)
+  speedFactor: 1, // Conveyor & cargo speed multiplier derived from resistance
   floes: [],
   snowflakes: [],
   cargo: [],
@@ -101,17 +111,53 @@ function createInitialCargo() {
   ];
 }
 
+function updateRheostatUI() {
+  const ratio = (gameState.resistance - RHEOSTAT_MIN) / (RHEOSTAT_MAX - RHEOSTAT_MIN);
+  gameState.rheostat = ratio;
+  // Higher resistance slows conveyor & cargo speed; lower resistance speeds them up.
+  gameState.speedFactor = 1.65 - ratio * 1.25;
+
+  if (resistanceValueEl) {
+    resistanceValueEl.textContent = String(gameState.resistance);
+  }
+  if (resistanceFillEl) {
+    resistanceFillEl.style.width = `${Math.max(4, ratio * 100)}%`;
+  }
+  if (decreaseResistanceBtn) {
+    decreaseResistanceBtn.disabled = gameState.resistance <= RHEOSTAT_MIN;
+  }
+  if (increaseResistanceBtn) {
+    increaseResistanceBtn.disabled = gameState.resistance >= RHEOSTAT_MAX;
+  }
+}
+
+function changeResistance(delta) {
+  const next = Math.min(RHEOSTAT_MAX, Math.max(RHEOSTAT_MIN, gameState.resistance + delta));
+  if (next === gameState.resistance) return;
+  gameState.resistance = next;
+  updateRheostatUI();
+}
+
 function initGame() {
   setupCanvas();
   createInitialFloes();
   createSnowflakes();
   createInitialCargo();
+  updateRheostatUI();
+
+  if (decreaseResistanceBtn) {
+    decreaseResistanceBtn.addEventListener("click", () => changeResistance(-RHEOSTAT_STEP));
+  }
+  if (increaseResistanceBtn) {
+    increaseResistanceBtn.addEventListener("click", () => changeResistance(RHEOSTAT_STEP));
+  }
+
   gameState.initialized = true;
   gameState.running = true;
   gameState.lastTime = performance.now();
 
   if (statusText) {
-    statusText.textContent = "Phase 4 ready — cargo objects moving along both conveyor lanes.";
+    statusText.textContent = "Phase 5 ready — adjust coil resistance with the Decrease / Increase buttons.";
   }
 
   requestAnimationFrame(gameLoop);
@@ -130,12 +176,12 @@ function update(dt) {
     }
   }
 
-  // Move cargo objects along their conveyor lanes
+  // Move cargo objects along their conveyor lanes scaled by rheostat speedFactor
   for (const item of gameState.cargo) {
     const lane = LANES.find((l) => l.id === item.laneId);
     if (!lane) continue;
 
-    item.vx = item.speed * item.direction;
+    item.vx = item.speed * gameState.speedFactor * item.direction;
     item.x += item.vx * dt;
     item.y = lane.y + lane.h / 2;
 
@@ -399,7 +445,7 @@ function drawConveyorLane(lane) {
   ctx.clip();
 
   const spacing = 44;
-  const travel = (gameState.elapsed * speed * direction) % spacing;
+  const travel = (gameState.elapsed * speed * gameState.speedFactor * direction) % spacing;
   ctx.strokeStyle = "rgba(130, 212, 245, 0.24)";
   ctx.lineWidth = 3;
   for (let gx = x - spacing; gx < x + w + spacing; gx += spacing) {
