@@ -1,5 +1,5 @@
 // Glacier - Floe Rheostat
-// Phase 6: Rheostat control smoothly drives conveyor belt and cargo speeds.
+// Phase 7: Keyboard controls (Arrow keys / WASD / R) adjust rheostat resistance and conveyor speed.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -143,6 +143,29 @@ function changeResistance(delta) {
   updateRheostatUI();
 }
 
+function flashButton(btn) {
+  if (!btn || btn.disabled) return;
+  btn.classList.add("is-active");
+  window.setTimeout(() => btn.classList.remove("is-active"), 140);
+}
+
+function handleKeyDown(event) {
+  const key = event.key;
+
+  if (key === "ArrowRight" || key === "ArrowUp" || key === "d" || key === "D" || key === "w" || key === "W") {
+    if (key.startsWith("Arrow")) event.preventDefault();
+    changeResistance(RHEOSTAT_STEP);
+    flashButton(increaseResistanceBtn);
+  } else if (key === "ArrowLeft" || key === "ArrowDown" || key === "a" || key === "A" || key === "s" || key === "S") {
+    if (key.startsWith("Arrow")) event.preventDefault();
+    changeResistance(-RHEOSTAT_STEP);
+    flashButton(decreaseResistanceBtn);
+  } else if (key === "r" || key === "R") {
+    gameState.resistance = 50;
+    updateRheostatUI();
+  }
+}
+
 function initGame() {
   setupCanvas();
   createInitialFloes();
@@ -156,13 +179,14 @@ function initGame() {
   if (increaseResistanceBtn) {
     increaseResistanceBtn.addEventListener("click", () => changeResistance(RHEOSTAT_STEP));
   }
+  window.addEventListener("keydown", handleKeyDown);
 
   gameState.initialized = true;
   gameState.running = true;
   gameState.lastTime = performance.now();
 
   if (statusText) {
-    statusText.textContent = "Phase 6 ready — rheostat resistance controls conveyor belt and cargo speed.";
+    statusText.textContent = "Keys: ← / ↓ / A / S decrease Ω (faster) · → / ↑ / D / W increase Ω (slower) · R reset";
   }
 
   requestAnimationFrame(gameLoop);

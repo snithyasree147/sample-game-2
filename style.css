@@ -108,8 +108,10 @@ body {
   background: linear-gradient(180deg, #256890 0%, #184866 100%);
 }
 
-.control-btn:active:not(:disabled) {
+.control-btn:active:not(:disabled),
+.control-btn.is-active:not(:disabled) {
   transform: translateY(1px);
+  box-shadow: 0 0 0 2px rgba(82, 209, 255, 0.55);
 }
 
 .control-btn:disabled {
