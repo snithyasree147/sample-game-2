@@ -1,8 +1,17 @@
 // Glacier - Floe Rheostat
-// Phase 1: Canvas setup, game state, and initialization loop.
+// Phase 2: Frozen fjord background with snow, ice mountains, frozen water, and clear playing area.
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
+
+// Clear playing area bounds inside the frozen fjord channel
+const PLAY_AREA = {
+  x: 110,
+  y: 196,
+  w: 740,
+  h: 304,
+  radius: 16,
+};
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -15,6 +24,7 @@ const gameState = {
   elapsed: 0,
   rheostat: 0.5, // Normalized placeholder control value (0..1)
   floes: [],
+  snowflakes: [],
 };
 
 function setupCanvas() {
@@ -26,25 +36,39 @@ function setupCanvas() {
 
 function createInitialFloes() {
   const specs = [
-    { x: 160, y: 190, w: 120, h: 46, speed: 12, phase: 0.2 },
-    { x: 460, y: 270, w: 160, h: 58, speed: 9, phase: 1.4 },
-    { x: 760, y: 210, w: 110, h: 40, speed: 15, phase: 2.7 },
-    { x: 300, y: 390, w: 145, h: 50, speed: 10, phase: 3.9 },
-    { x: 690, y: 380, w: 130, h: 44, speed: 13, phase: 5.1 },
+    { x: 220, y: 270, w: 116, h: 42, speed: 12, phase: 0.2 },
+    { x: 510, y: 340, w: 148, h: 52, speed: 9, phase: 1.4 },
+    { x: 740, y: 280, w: 108, h: 38, speed: 14, phase: 2.7 },
+    { x: 340, y: 430, w: 132, h: 44, speed: 10, phase: 3.9 },
+    { x: 670, y: 425, w: 122, h: 42, speed: 13, phase: 5.1 },
   ];
 
   gameState.floes = specs.map((floe) => ({ ...floe }));
 }
 
+function createSnowflakes() {
+  const count = 48;
+  gameState.snowflakes = Array.from({ length: count }, (_, i) => ({
+    x: ((i * 73) % LOGICAL_WIDTH),
+    y: ((i * 41) % LOGICAL_HEIGHT),
+    r: 1.2 + (i % 3) * 0.85,
+    speedY: 18 + (i % 5) * 7,
+    driftX: 8 + (i % 4) * 4,
+    phase: i * 0.65,
+    alpha: 0.35 + (i % 4) * 0.15,
+  }));
+}
+
 function initGame() {
   setupCanvas();
   createInitialFloes();
+  createSnowflakes();
   gameState.initialized = true;
   gameState.running = true;
   gameState.lastTime = performance.now();
 
   if (statusText) {
-    statusText.textContent = "Game initialized — canvas ready.";
+    statusText.textContent = "Phase 2 ready — frozen fjord background and playing area loaded.";
   }
 
   requestAnimationFrame(gameLoop);
@@ -53,82 +77,302 @@ function initGame() {
 function update(dt) {
   gameState.elapsed += dt;
 
+  // Drift floes gently within the playing area horizontally
   for (const floe of gameState.floes) {
     floe.x += floe.speed * dt;
-    if (floe.x - floe.w / 2 > LOGICAL_WIDTH + 20) {
-      floe.x = -floe.w / 2 - 20;
+    const maxX = PLAY_AREA.x + PLAY_AREA.w + floe.w / 2;
+    const minX = PLAY_AREA.x - floe.w / 2;
+    if (floe.x > maxX) {
+      floe.x = minX;
+    }
+  }
+
+  // Update falling snow
+  for (const flake of gameState.snowflakes) {
+    flake.y += flake.speedY * dt;
+    flake.x += Math.sin(gameState.elapsed * 0.9 + flake.phase) * flake.driftX * dt;
+
+    if (flake.y > LOGICAL_HEIGHT + 6) {
+      flake.y = -6;
+      flake.x = (flake.x + LOGICAL_WIDTH) % LOGICAL_WIDTH;
+    }
+    if (flake.x > LOGICAL_WIDTH + 6) flake.x = -6;
+    if (flake.x < -6) flake.x = LOGICAL_WIDTH + 6;
+  }
+}
+
+function drawSky() {
+  const sky = ctx.createLinearGradient(0, 0, 0, 210);
+  sky.addColorStop(0, "#102840");
+  sky.addColorStop(0.55, "#2b5b7c");
+  sky.addColorStop(1, "#a7d4e8");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, 220);
+
+  // Soft pale arctic sun glow
+  const sunX = LOGICAL_WIDTH * 0.5;
+  const sunY = 128;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 130);
+  sunGlow.addColorStop(0, "rgba(255, 250, 235, 0.85)");
+  sunGlow.addColorStop(0.25, "rgba(210, 240, 255, 0.35)");
+  sunGlow.addColorStop(1, "rgba(210, 240, 255, 0)");
+  ctx.fillStyle = sunGlow;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 130, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawMountainRange(peaks, fillStyle, snowColor) {
+  ctx.fillStyle = fillStyle;
+  ctx.beginPath();
+  ctx.moveTo(peaks[0].x, peaks[0].y);
+  for (let i = 1; i < peaks.length; i++) {
+    ctx.lineTo(peaks[i].x, peaks[i].y);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Snow caps on peaks that protrude upward
+  ctx.fillStyle = snowColor;
+  for (let i = 1; i < peaks.length - 1; i++) {
+    const prev = peaks[i - 1];
+    const curr = peaks[i];
+    const next = peaks[i + 1];
+    if (curr.y < prev.y && curr.y < next.y) {
+      const capHeight = Math.min(34, (Math.max(prev.y, next.y) - curr.y) * 0.42);
+      const tL = capHeight / (prev.y - curr.y);
+      const tR = capHeight / (next.y - curr.y);
+      const lx = curr.x + (prev.x - curr.x) * tL;
+      const ly = curr.y + (prev.y - curr.y) * tL;
+      const rx = curr.x + (next.x - curr.x) * tR;
+      const ry = curr.y + (next.y - curr.y) * tR;
+
+      ctx.beginPath();
+      ctx.moveTo(curr.x, curr.y);
+      ctx.lineTo(rx, ry);
+      ctx.lineTo((lx + rx) / 2, Math.max(ly, ry) - 6);
+      ctx.lineTo(lx, ly);
+      ctx.closePath();
+      ctx.fill();
     }
   }
 }
 
-function drawWaterBackground() {
-  const gradient = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
-  gradient.addColorStop(0, "#0c2d42");
-  gradient.addColorStop(0.5, "#113d59");
-  gradient.addColorStop(1, "#092130");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+function drawFjordMountains() {
+  // Far misty mountains across the fjord
+  drawMountainRange(
+    [
+      { x: 0, y: 205 },
+      { x: 0, y: 120 },
+      { x: 110, y: 74 },
+      { x: 230, y: 135 },
+      { x: 350, y: 88 },
+      { x: 480, y: 148 },
+      { x: 605, y: 92 },
+      { x: 730, y: 132 },
+      { x: 850, y: 72 },
+      { x: 960, y: 118 },
+      { x: 960, y: 205 },
+    ],
+    "#5b86a3",
+    "rgba(232, 246, 255, 0.85)"
+  );
 
-  // Subtle horizontal current lines
-  ctx.strokeStyle = "rgba(168, 216, 240, 0.08)";
+  // Midground fjord walls framing left and right
+  drawMountainRange(
+    [
+      { x: 0, y: 215 },
+      { x: 0, y: 88 },
+      { x: 95, y: 66 },
+      { x: 195, y: 146 },
+      { x: 280, y: 195 },
+      { x: 335, y: 215 },
+    ],
+    "#355c78",
+    "#dff3ff"
+  );
+
+  drawMountainRange(
+    [
+      { x: 625, y: 215 },
+      { x: 690, y: 190 },
+      { x: 775, y: 138 },
+      { x: 875, y: 64 },
+      { x: 960, y: 96 },
+      { x: 960, y: 215 },
+    ],
+    "#355c78",
+    "#dff3ff"
+  );
+}
+
+function drawFrozenWater() {
+  const water = ctx.createLinearGradient(0, 188, 0, LOGICAL_HEIGHT);
+  water.addColorStop(0, "#7ab4d1");
+  water.addColorStop(0.18, "#29698d");
+  water.addColorStop(0.65, "#154666");
+  water.addColorStop(1, "#0c2b40");
+  ctx.fillStyle = water;
+  ctx.fillRect(0, 188, LOGICAL_WIDTH, LOGICAL_HEIGHT - 188);
+
+  // Soft horizon sheen
+  ctx.fillStyle = "rgba(220, 245, 255, 0.25)";
+  ctx.fillRect(0, 188, LOGICAL_WIDTH, 10);
+
+  // Subtle ice-water current lines
+  ctx.strokeStyle = "rgba(195, 232, 248, 0.12)";
   ctx.lineWidth = 2;
-  for (let i = 0; i < 8; i++) {
-    const y = 70 + i * 62;
-    const offset = Math.sin(gameState.elapsed * 0.7 + i) * 18;
+  for (let i = 0; i < 7; i++) {
+    const y = 225 + i * 44;
+    const offset = Math.sin(gameState.elapsed * 0.6 + i * 0.9) * 14;
     ctx.beginPath();
-    ctx.moveTo(40 + offset, y);
-    ctx.lineTo(LOGICAL_WIDTH - 40 + offset, y);
+    ctx.moveTo(PLAY_AREA.x + 28 + offset, y);
+    ctx.lineTo(PLAY_AREA.x + PLAY_AREA.w - 28 + offset, y);
     ctx.stroke();
   }
+
+  // Faint frozen cracks near the edges
+  ctx.strokeStyle = "rgba(225, 245, 255, 0.18)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(18, 310);
+  ctx.lineTo(68, 336);
+  ctx.lineTo(94, 322);
+  ctx.moveTo(942, 286);
+  ctx.lineTo(892, 312);
+  ctx.lineTo(862, 298);
+  ctx.stroke();
 }
 
-function drawFloe(floe) {
-  const bob = Math.sin(gameState.elapsed * 1.4 + floe.phase) * 3;
-  const x = floe.x - floe.w / 2;
-  const y = floe.y - floe.h / 2 + bob;
-
-  // Underwater shadow
-  ctx.fillStyle = "rgba(4, 18, 28, 0.35)";
+function drawSnowBanks() {
+  // Left snow shore bank
+  ctx.fillStyle = "#cde8f5";
   ctx.beginPath();
-  ctx.roundRect(x + 4, y + 10, floe.w, floe.h, 14);
+  ctx.moveTo(0, 195);
+  ctx.lineTo(106, 195);
+  ctx.quadraticCurveTo(86, 300, 96, 400);
+  ctx.quadraticCurveTo(104, 470, 90, LOGICAL_HEIGHT);
+  ctx.lineTo(0, LOGICAL_HEIGHT);
+  ctx.closePath();
   ctx.fill();
 
-  // Ice side edge
-  ctx.fillStyle = "#7ec4e2";
+  ctx.fillStyle = "#f0f9ff";
   ctx.beginPath();
-  ctx.roundRect(x, y + 5, floe.w, floe.h, 12);
+  ctx.moveTo(0, 195);
+  ctx.lineTo(96, 195);
+  ctx.quadraticCurveTo(72, 305, 82, 410);
+  ctx.quadraticCurveTo(88, 475, 76, LOGICAL_HEIGHT);
+  ctx.lineTo(0, LOGICAL_HEIGHT);
+  ctx.closePath();
   ctx.fill();
 
-  // Ice top surface
-  ctx.fillStyle = "#e3f5ff";
+  // Right snow shore bank
+  ctx.fillStyle = "#cde8f5";
   ctx.beginPath();
-  ctx.roundRect(x, y, floe.w, floe.h - 4, 12);
+  ctx.moveTo(LOGICAL_WIDTH, 195);
+  ctx.lineTo(854, 195);
+  ctx.quadraticCurveTo(874, 300, 864, 400);
+  ctx.quadraticCurveTo(856, 470, 870, LOGICAL_HEIGHT);
+  ctx.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#f0f9ff";
+  ctx.beginPath();
+  ctx.moveTo(LOGICAL_WIDTH, 195);
+  ctx.lineTo(864, 195);
+  ctx.quadraticCurveTo(888, 305, 878, 410);
+  ctx.quadraticCurveTo(872, 475, 884, LOGICAL_HEIGHT);
+  ctx.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bottom foreground snow lip
+  ctx.fillStyle = "#e6f5fc";
+  ctx.beginPath();
+  ctx.moveTo(0, LOGICAL_HEIGHT - 22);
+  ctx.quadraticCurveTo(240, LOGICAL_HEIGHT - 34, 480, LOGICAL_HEIGHT - 22);
+  ctx.quadraticCurveTo(720, LOGICAL_HEIGHT - 12, LOGICAL_WIDTH, LOGICAL_HEIGHT - 26);
+  ctx.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.lineTo(0, LOGICAL_HEIGHT);
+  ctx.closePath();
   ctx.fill();
 }
 
-function drawOverlay() {
+function drawPlayingAreaFrame() {
+  const { x, y, w, h, radius } = PLAY_AREA;
   ctx.save();
-  ctx.textAlign = "center";
 
-  ctx.fillStyle = "rgba(230, 246, 255, 0.92)";
-  ctx.font = "600 32px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("GLACIER - FLOE RHEOSTAT", LOGICAL_WIDTH / 2, 118);
+  // Subtle frosted tint to distinguish the clear playing area
+  ctx.fillStyle = "rgba(210, 240, 255, 0.04)";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.fill();
 
-  ctx.fillStyle = "rgba(158, 192, 212, 0.85)";
-  ctx.font = "400 15px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("Phase 1 initialized · Ready for gameplay mechanics", LOGICAL_WIDTH / 2, 148);
+  // Dashed ice-blue boundary line
+  ctx.strokeStyle = "rgba(210, 242, 255, 0.48)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.stroke();
 
   ctx.restore();
 }
 
-function render() {
-  drawWaterBackground();
+function drawFloe(floe) {
+  const bob = Math.sin(gameState.elapsed * 1.4 + floe.phase) * 2.5;
+  const x = floe.x - floe.w / 2;
+  const y = floe.y - floe.h / 2 + bob;
 
+  // Underwater shadow
+  ctx.fillStyle = "rgba(4, 18, 28, 0.34)";
+  ctx.beginPath();
+  ctx.roundRect(x + 4, y + 9, floe.w, floe.h, 13);
+  ctx.fill();
+
+  // Ice side edge
+  ctx.fillStyle = "#7cc3e2";
+  ctx.beginPath();
+  ctx.roundRect(x, y + 5, floe.w, floe.h, 11);
+  ctx.fill();
+
+  // Ice top surface
+  ctx.fillStyle = "#e8f7ff";
+  ctx.beginPath();
+  ctx.roundRect(x, y, floe.w, floe.h - 4, 11);
+  ctx.fill();
+}
+
+function drawSnowflakes() {
+  ctx.save();
+  for (const flake of gameState.snowflakes) {
+    ctx.fillStyle = `rgba(240, 250, 255, ${flake.alpha})`;
+    ctx.beginPath();
+    ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function render() {
+  drawSky();
+  drawFjordMountains();
+  drawFrozenWater();
+  drawSnowBanks();
+
+  // Clip drifting floes cleanly to the fjord playing area
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(PLAY_AREA.x, PLAY_AREA.y, PLAY_AREA.w, PLAY_AREA.h, PLAY_AREA.radius);
+  ctx.clip();
   for (const floe of gameState.floes) {
     drawFloe(floe);
   }
+  ctx.restore();
 
-  drawOverlay();
+  drawPlayingAreaFrame();
+  drawSnowflakes();
 }
 
 function gameLoop(now) {
